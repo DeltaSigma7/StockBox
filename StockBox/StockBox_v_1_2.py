@@ -10,6 +10,13 @@ from CTkKeyboard import keyboard
 from tkinter import filedialog
 import pandas as pd
 
+# Work in the program folder, so config.ini, Img/ and the database are found
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+
+def ph():
+    # Placeholder for SQL parameters: "?" for SQLite, "%s" for MySQL
+    return "?" if int(config_data[5]) else "%s"
 
 def config_info():
     config = configparser.ConfigParser()
@@ -58,20 +65,9 @@ def choice_messagebox(text):
 
 def check_trigger():
     
-    pointer.execute("SELECT Count FROM Stockbox WHERE Deleted = 0;")
-    counts = [row[0] for row in pointer.fetchall()]  
-    
-
-    pointer.execute("SELECT Trigger_Count FROM Stockbox WHERE Deleted = 0;")
-    triggers = [row[0] for row in pointer.fetchall()]
-
-    
-    trigger_list = []
-    for i, count in enumerate(counts):
-      if count <= triggers[i]:
-          
-          pointer.execute(f"SELECT ID from Stockbox Where count = {count} AND trigger_count = {triggers[i]};")
-          trigger_list.append(pointer.fetchone()[0])
+    pointer.execute("SELECT Name FROM Stockbox WHERE Deleted = 0 AND Count <= Trigger_count ORDER BY ID ASC;")
+    name_list = [row[0] for row in pointer.fetchall()]
+    trigger_list = name_list
     if len(trigger_list) == 0:
         pass
     else:
@@ -95,11 +91,6 @@ def check_trigger():
 
         conf_bttn= ctk.CTkButton(trigger_toplevel, text="OK", font=("Arial", font_size, "bold"), text_color="black", command=trigger_toplevel.destroy)
         conf_bttn.grid(row= 1, column=0, pady=10, padx=10, sticky="nsew")
-
-        name_list = []
-        for id in trigger_list:
-            pointer.execute(f"SELECT Name FROM Stockbox where id like {id} ORDER BY Id ASC;")
-            name_list.append(pointer.fetchone()[0])
 
         row= 0
 
@@ -163,18 +154,19 @@ def add_take(id_value):
         except ValueError:
             error_messagebox(text="Count must be a number")
         else:
-            pointer.execute(f"SELECT Count FROM Stockbox WHERE ID LIKE {id};")
+            pointer.execute(f"SELECT Count FROM Stockbox WHERE ID = {ph()};", (id,))
             count = int(pointer.fetchone()[0])
             number = number + count
             try:
-                pointer.execute(f"UPDATE Stockbox set Count = {number} WHERE Id = {id};")
+                pointer.execute(f"UPDATE Stockbox set Count = {ph()} WHERE Id = {ph()};", (number, id))
                 con.commit()
             except Exception as error:
                 error_messagebox(f"Couldn't update Database \n {error}")
+            else:
+                confirm_messagebox(text="Count successfully updated")
             add_take_open_var = 0
             entry.unbind("<FocusIn>")
             add_win.destroy()
-            confirm_messagebox(text="Count successfully updated")
             keyboard_open = False
             search_menu()
        
@@ -187,47 +179,45 @@ def add_take(id_value):
         except ValueError:
             error_messagebox(text="Count must be a number")
         else:
-            pointer.execute(f"SELECT Count FROM Stockbox WHERE ID LIKE {id};")
+            pointer.execute(f"SELECT Count FROM Stockbox WHERE ID = {ph()};", (id,))
             count = int(pointer.fetchone()[0])
             number = count - number
-            pointer.execute(f"UPDATE Stockbox set Count = {number} WHERE Id = {id};")
-            con.commit()
             try:
-                pointer.execute(f"UPDATE Stockbox set Count = {number} WHERE Id = {id};")
+                pointer.execute(f"UPDATE Stockbox set Count = {ph()} WHERE Id = {ph()};", (number, id))
                 con.commit()
             except Exception as error:
                 error_messagebox(f"Couldn't update Database \n {error}")
+            else:
+                confirm_messagebox(text="Count successfully updated")
             add_take_open_var = 0
             entry.unbind("<FocusIn>")
             add_win.destroy()
-            confirm_messagebox(text="Count successfully updated")
             keyboard_open = False
             search_menu()
    
     def delete_item():
         global add_take_open_var, keyboard_open
-        pointer.execute(f"UPDATE Stockbox set Deleted = 1 WHERE Id = {id};")
-        con.commit()
         try:
-            pointer.execute(f"UPDATE Stockbox set Count = {number} WHERE Id = {id};")
+            pointer.execute(f"UPDATE Stockbox set Deleted = 1 WHERE Id = {ph()};", (id,))
             con.commit()
         except Exception as error:
             error_messagebox(f"Couldn't update Database \n {error}")
+        else:
+            confirm_messagebox(text="Entry successfully deleted")
         add_take_open_var = 0
         entry.unbind("<FocusIn>")
         add_win.destroy()
-        confirm_messagebox(text="Count successfully updated")
         keyboard_open = False
         search_menu()
 
 
     if add_take_open_var == 0:
-        pointer.execute(f"SELECT Deleted FROM Stockbox WHERE id = {id};")
+        pointer.execute(f"SELECT Deleted FROM Stockbox WHERE id = {ph()};", (id,))
         del_var = pointer.fetchone()[0]
         pointer.fetchall()
         if del_var == 0:
 
-            add_take_open_var =+ 1
+            add_take_open_var = 1
             font_size = screen_height / 40
             add_win = ctk.CTkToplevel(app)
             add_win.title("Add or Remove")
@@ -239,6 +229,14 @@ def add_take(id_value):
             x = (screen_width/2) - (window_size/2)
             y = (screen_height/2) - (window_size/2)
             add_win.geometry('%dx%d+%d+%d' % (window_size, window_size/2, x, y))
+
+            def close_add_win():
+                global add_take_open_var, keyboard_open
+                add_take_open_var = 0
+                keyboard_open = False
+                add_win.destroy()
+
+            add_win.protocol("WM_DELETE_WINDOW", close_add_win)
             add_win.rowconfigure((0,1,2,3,4,5), weight=1)
             add_win.columnconfigure((0,1,2,3), weight=1)
             
@@ -266,7 +264,7 @@ def add_take(id_value):
             msg = choice_messagebox(text="Do you want to restore the entry?")            
     
             if msg:
-                pointer.execute(f"UPDATE Stockbox set Deleted = 0 WHERE Id = {id};")
+                pointer.execute(f"UPDATE Stockbox set Deleted = 0 WHERE Id = {ph()};", (id,))
                 con.commit()
                 add_take_open_var = 0
                 confirm_messagebox(text="Entry successfully restored") 
@@ -304,7 +302,7 @@ def search_menu():
             search=search_bar.get()
             if search[0:2] == "D:":
                 search = "%"+ search[2:] + "%"
-                pointer.execute(f"SELECT ID, Name, Depot, Count, Descript FROM Stockbox WHERE Depot like '{search}' and Deleted = 0 order by ID asc;")
+                pointer.execute(f"SELECT ID, Name, Depot, Count, Descript FROM Stockbox WHERE Depot like {ph()} and Deleted = 0 order by ID asc;", (search,))
             elif search == "":
                 pointer.execute(f"SELECT ID, Name, Depot, Count, Descript FROM Stockbox WHERE Deleted = 0 order by ID asc;")
             elif search.lower() == "deleted":
@@ -318,7 +316,7 @@ def search_menu():
                     z += 1
                 search = "".join(map(str, search))
                 search = search +'%'
-                pointer.execute(f"SELECT ID, Name, Depot, Count, Descript FROM Stockbox WHERE Tags like '{search}' and Deleted = 0 order by ID asc;")
+                pointer.execute(f"SELECT ID, Name, Depot, Count, Descript FROM Stockbox WHERE Tags like {ph()} and Deleted = 0 order by ID asc;", (search,))
             
             for record in pointer.fetchall():
                 tree.insert(parent="", index="end", iid=record[0], values=(record[1], record[2], record[3], record[4]))
@@ -347,7 +345,7 @@ def search_menu():
         search_bar.bind("<FocusIn>", lambda e: keyboard(app, search_bar,str(config_data[8])))
 
     if str(config_data[7]) == "blue":
-        heading_active_bg = "3484f0"
+        heading_active_bg = "#3484f0"
         fg_color = "#1f6aa5"
         selected_color = "#22559b"
 
@@ -425,13 +423,14 @@ def add_menu():
                 error_messagebox(text="Count and Trigger must be a number")
             else:
                 try:
-                    pointer.execute(f"INSERT INTO Stockbox (Name, Count, Depot, Tags, Descript, Trigger_count) VALUES ('{name}',{count},'{depot}','{tags}','{desc}',{trigger});")
+                    pointer.execute(f"INSERT INTO Stockbox (Name, Count, Depot, Tags, Descript, Trigger_count) VALUES ({ph()},{ph()},{ph()},{ph()},{ph()},{ph()});", (name, count, depot, tags, desc, trigger))
                     con.commit()
       
                 except Exception as error:
                     error_messagebox(f"Couldn't update Database \n {error}")
-                confirm_messagebox(text="Entry successfully added") 
-                add_menu()
+                else:
+                    confirm_messagebox(text="Entry successfully added") 
+                    add_menu()
 
     remove_event_frames()
     font_size = app.winfo_height() / 15
@@ -475,6 +474,18 @@ def add_menu():
     
     event_frame.rowconfigure(6, weight=1) 
 
+def excel_value(value):
+    # Empty cells become NULL, everything else plain Python text
+    if pd.isna(value):
+        return None
+    return str(value)
+
+def excel_number(value):
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return 0  # Default value if conversion fails
+
 def excle_to_db():
     if choice_messagebox("Replace current entries with Excel values? There is no way back!!!"):
         file_path = filedialog.askopenfilename(
@@ -500,20 +511,10 @@ def excle_to_db():
                                         Deleted BOOLEAN NOT NULL DEFAULT 0
                                     );''')
                     for _, row in df.iterrows():
-                        try:
-                            count_value = int(row['Count'])
-                        except ValueError:
-                            count_value = 0  # Default value if conversion fails
-
-                        try:
-                            trigger_value = int(row['Trigger_count'])
-                        except ValueError:
-                            trigger_value = 0  # Default value if conversion fails
-
                         pointer.execute('''
                         INSERT INTO Stockbox (Name, Count, Depot, Tags, Descript, Trigger_count)
                         VALUES (?, ?, ?, ?, ?, ?)
-                        ''', (row['Name'], count_value, row['Depot'], row['Tags'], row['Descript'], trigger_value))
+                        ''', (excel_value(row['Name']), excel_number(row['Count']), excel_value(row['Depot']), excel_value(row['Tags']), excel_value(row['Descript']), excel_number(row['Trigger_count'])))
 
                     con.commit()
                     confirm_messagebox("Database successfully updated")
@@ -529,15 +530,10 @@ def excle_to_db():
                         Deleted BOOLEAN NOT NULL DEFAULT 0
                     );''')
                     for _, row in df.iterrows():
-                        try:
-                            trigger_value = int(row['Trigger_count'])
-                        except ValueError:
-                            trigger_value = 0  # Default value if conversion fails
-
                         pointer.execute('''
                         INSERT INTO Stockbox (Name, Count, Depot, Tags, Descript, Trigger_count)
                         VALUES (%s, %s, %s, %s, %s, %s)
-                        ''', (row['Name'], row['Count'], row['Depot'], row['Tags'], row['Descript'], trigger_value))           
+                        ''', (excel_value(row['Name']), excel_number(row['Count']), excel_value(row['Depot']), excel_value(row['Tags']), excel_value(row['Descript']), excel_number(row['Trigger_count'])))           
                     con.commit()
                     confirm_messagebox("Database successfully updated")
             except Exception as e:
@@ -569,7 +565,7 @@ def settings_menu():
         shutdown_bttn = ctk.CTkButton(event_frame, text="Shutdown", command=shutdown)
         reboot_bttn = ctk.CTkButton(event_frame, text="Reboot", command=reboot)
         donate_bttn = ctk.CTkButton(event_frame, text="Donate", command=donate)
-        import_bttn = ctk.CTkButton(event_frame, text="Import", command=donate)
+        import_bttn = ctk.CTkButton(event_frame, text="Import", command=excle_to_db)
 
     shutdown_bttn.grid(row=1, column=1, padx=10, pady=10, sticky="nsew")
     reboot_bttn.grid(row=1, column=2, padx=10, pady=10, sticky="nsew")
@@ -648,6 +644,8 @@ app.title("StockBox")
 app.bind("<Escape>", lambda event: app.destroy())
 
 config_data = config_info()
+if config_data == 'No file found':
+    raise SystemExit("config.ini not found or incomplete, please check the file next to StockBox")
 
 if int(config_data[6]):
     ctk.set_appearance_mode("Dark")
