@@ -139,7 +139,7 @@ def remove_event_frames():
         event_frame.grid_rowconfigure(i, weight=0) 
         event_frame.grid_columnconfigure(i, weight=0)
     for widget in event_frame.winfo_children():
-        widget.grid_forget()
+        widget.destroy()
 
 def add_take(id_value):
     global add_take_open_var
